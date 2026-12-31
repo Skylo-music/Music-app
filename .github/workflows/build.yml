@@ -63,6 +63,14 @@ jobs:
 
           echo "Project directory: $dir"
 
+          # beta.txt in the project: "on" = only people with "Update beta" get this build
+          beta=false
+          if [ -f "$dir/beta.txt" ] && grep -qiw on "$dir/beta.txt"; then
+            beta=true
+          fi
+          echo "beta=$beta" >> "$GITHUB_OUTPUT"
+          echo "Beta build: $beta"
+
       # 5. بررسی Gradle
       - name: Verify Gradle
         run: |
@@ -126,7 +134,7 @@ jobs:
           set -euo pipefail
 
           # the version and this repo go into the app, so it can find newer releases by itself
-          gradle assembleDebug \
+          gradle assembleRelease \
             -PappVersionName="$VERSION" \
             -PappVersionCode="$CODE" \
             -PupdateRepo="$GITHUB_REPOSITORY"
@@ -142,7 +150,7 @@ jobs:
 
           mkdir -p out
 
-          apk=$(find "$PROJECT_DIR/app/build/outputs/apk/bridge/debug" -type f -name '*.apk' | head -n 1 || true)
+          apk=$(find "$PROJECT_DIR/app/build/outputs/apk/bridge/release" -type f -name '*.apk' | head -n 1 || true)
           if [ -z "$apk" ]; then
             echo "APK not found!"
             exit 1
@@ -172,7 +180,7 @@ jobs:
           tag_name: ${{ steps.version.outputs.tag }}
           target_commitish: ${{ github.sha }}
 
-          name: Skylo ${{ steps.version.outputs.tag }}
+          name: Skylo ${{ steps.version.outputs.tag }}${{ steps.project.outputs.beta == 'true' && ' beta' || '' }}
 
           body: |
             # Skylo ${{ steps.version.outputs.tag }}
@@ -190,8 +198,8 @@ jobs:
             out/Skylo.apk
 
           draft: false
-          prerelease: false
-          make_latest: true
+          prerelease: ${{ steps.project.outputs.beta == 'true' }}
+          make_latest: ${{ steps.project.outputs.beta != 'true' }}
 
       # 11. Old releases are KEPT (their links keep working). Only old workflow artifacts are cleaned up
       #     so the free storage quota does not fill up; the APK of every release stays in the release itself.
